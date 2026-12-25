@@ -5,6 +5,8 @@ import {
   LOEEstimate,
   CostModel,
   PricingApproval,
+  PricingVolume,
+  PricingIntelligence,
 } from "@/types/pricing";
 
 export async function getRateCards(
@@ -56,5 +58,19 @@ export async function getPricingApprovals(
   params?: Record<string, string>
 ): Promise<{ results: PricingApproval[]; count: number }> {
   const response = await api.get("/pricing/approvals/", { params });
+  return response.data;
+}
+
+export async function getPricingVolumes(
+  params?: Record<string, string>
+): Promise<{ results: PricingVolume[]; count: number }> {
+  const response = await api.get("/pricing/volumes/", { params });
+  return response.data;
+}
+
+export async function getPricingIntelligence(
+  params?: Record<string, string>
+): Promise<{ results: PricingIntelligence[]; count: number }> {
+  const response = await api.get("/pricing/intelligence/", { params });
   return response.data;
 }
