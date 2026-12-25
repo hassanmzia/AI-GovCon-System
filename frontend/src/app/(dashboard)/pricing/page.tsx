@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -165,6 +166,9 @@ function NewScenarioModal({ onClose, onCreated }: NewScenarioModalProps) {
 // ── Main Page ─────────────────────────────────────────────────────────────
 
 export default function PricingPage() {
+  const searchParams = useSearchParams();
+  const dealFilter = searchParams.get("deal") || "";
+
   const [activeTab, setActiveTab] = useState<ActiveTab>("scenarios");
   const [showNewModal, setShowNewModal] = useState(false);
 
@@ -186,10 +190,13 @@ export default function PricingPage() {
     setLoading(true);
     setError(null);
     try {
+      const params: Record<string, string> = {};
+      if (dealFilter) params.deal = dealFilter;
+
       const [scenariosData, rateCardsData, approvalsData] = await Promise.all([
-        getScenarios(),
+        getScenarios(params),
         getRateCards(),
-        getPricingApprovals(),
+        getPricingApprovals(params),
       ]);
       setScenarios(scenariosData.results || []);
       setRateCards(rateCardsData.results || []);
@@ -200,16 +207,18 @@ export default function PricingPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [dealFilter]);
 
   const fetchLOEEstimates = useCallback(async () => {
     try {
-      const data = await getLOEEstimates();
+      const params: Record<string, string> = {};
+      if (dealFilter) params.deal = dealFilter;
+      const data = await getLOEEstimates(params);
       setLoeEstimates(data.results || []);
     } catch (err) {
       console.error("Error fetching LOE estimates:", err);
     }
-  }, []);
+  }, [dealFilter]);
 
   useEffect(() => {
     fetchData();
@@ -267,8 +276,15 @@ export default function PricingPage() {
             Pricing & Staffing
           </h1>
           <p className="text-muted-foreground">
-            Manage pricing scenarios, rate cards, and level-of-effort estimates
+            {dealFilter
+              ? "Showing pricing data for the selected deal"
+              : "Manage pricing scenarios, rate cards, and level-of-effort estimates"}
           </p>
+          {dealFilter && (
+            <a href="/pricing" className="text-xs text-primary hover:underline mt-1 inline-block">
+              Clear deal filter — show all pricing data
+            </a>
+          )}
         </div>
         <Button onClick={() => setShowNewModal(true)}>
           <Plus className="mr-2 h-4 w-4" />

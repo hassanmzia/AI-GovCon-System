@@ -568,7 +568,7 @@ function DealModal({ deal, onClose, onTransition }: DealModalProps) {
 
                 {/* Technical Solution */}
                 <button
-                  onClick={() => router.push(`/solutions`)}
+                  onClick={() => router.push(`/solutions?deal=${deal.id}`)}
                   className={`flex items-center justify-between text-xs px-2.5 py-1.5 rounded w-full text-left transition-colors ${artifacts.technical_solution ? "bg-green-50 text-green-700 hover:bg-green-100" : "bg-muted text-muted-foreground hover:bg-muted/80"}`}
                 >
                   <span className="flex items-center gap-1">Technical Solution <ExternalLink className="h-3 w-3 opacity-50" /></span>
@@ -581,7 +581,7 @@ function DealModal({ deal, onClose, onTransition }: DealModalProps) {
 
                 {/* Pricing */}
                 <button
-                  onClick={() => router.push(`/pricing`)}
+                  onClick={() => router.push(`/pricing?deal=${deal.id}`)}
                   className={`flex items-center justify-between text-xs px-2.5 py-1.5 rounded w-full text-left transition-colors ${artifacts.pricing ? "bg-green-50 text-green-700 hover:bg-green-100" : "bg-muted text-muted-foreground hover:bg-muted/80"}`}
                 >
                   <span className="flex items-center gap-1">Pricing <ExternalLink className="h-3 w-3 opacity-50" /></span>
@@ -596,7 +596,7 @@ function DealModal({ deal, onClose, onTransition }: DealModalProps) {
 
                 {/* Proposal */}
                 <button
-                  onClick={() => artifacts.proposal ? router.push(`/proposals/${artifacts.proposal.id}/studio`) : router.push(`/proposals`)}
+                  onClick={() => artifacts.proposal ? router.push(`/proposals/${artifacts.proposal.id}/studio`) : router.push(`/proposals?deal=${deal.id}`)}
                   className={`flex items-center justify-between text-xs px-2.5 py-1.5 rounded w-full text-left transition-colors ${artifacts.proposal && artifacts.proposal.section_count > 0 ? "bg-green-50 text-green-700 hover:bg-green-100" : artifacts.proposal ? "bg-amber-50 text-amber-700 hover:bg-amber-100" : "bg-muted text-muted-foreground hover:bg-muted/80"}`}
                 >
                   <span className="flex items-center gap-1">Proposal <ExternalLink className="h-3 w-3 opacity-50" /></span>
@@ -610,7 +610,7 @@ function DealModal({ deal, onClose, onTransition }: DealModalProps) {
                 {/* Pricing Volume */}
                 {artifacts.pricing_volume && (
                   <button
-                    onClick={() => router.push(`/pricing`)}
+                    onClick={() => router.push(`/pricing?deal=${deal.id}`)}
                     className="flex items-center justify-between text-xs px-2.5 py-1.5 rounded w-full text-left transition-colors bg-green-50 text-green-700 hover:bg-green-100"
                   >
                     <span className="flex items-center gap-1">Pricing Volume <ExternalLink className="h-3 w-3 opacity-50" /></span>
