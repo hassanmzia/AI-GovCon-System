@@ -69,11 +69,17 @@ class OpportunityViewSet(viewsets.ReadOnlyModelViewSet):
     ordering = ["-created_at"]
 
     def get_queryset(self):
-        return (
-            Opportunity.objects
-            .select_related("source", "score")
-            .all()
-        )
+        qs = Opportunity.objects.select_related("source", "score").all()
+
+        # When filtering by status=active, exclude opportunities whose
+        # response_deadline has already passed — they are effectively expired
+        # even though the DB status was never updated.
+        status_param = self.request.query_params.get("status")
+        if status_param == "active":
+            from django.utils import timezone
+            qs = qs.exclude(response_deadline__lt=timezone.now())
+
+        return qs
 
     def get_serializer_class(self):
         if self.action == "retrieve":
