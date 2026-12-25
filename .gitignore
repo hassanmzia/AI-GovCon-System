@@ -10,6 +10,7 @@ build/
 .eggs/
 node_modules/
 .next/
+next-env.d.ts
 .DS_Store
 *.sqlite3
 *.db
