@@ -78,7 +78,7 @@ export default function OpportunitiesPage() {
       if (effectiveNaics) params["naics_code__icontains"] = effectiveNaics;
       if (statusFilter) params.status = statusFilter;
       if (recommendationFilter) params["score__recommendation"] = recommendationFilter;
-      if (sourceFilter) params["source__name__icontains"] = sourceFilter;
+      if (sourceFilter) params["source__name"] = sourceFilter;
 
       const data = await getOpportunities(params);
       setOpportunities(data.results || []);
