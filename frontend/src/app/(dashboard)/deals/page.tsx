@@ -13,6 +13,7 @@ import {
   DealArtifacts,
   rescoreDeal,
   runAllAgents,
+  runPricing,
   getApprovals,
   decideApproval,
   getDealActivities,
@@ -314,6 +315,7 @@ function DealModal({ deal, onClose, onTransition }: DealModalProps) {
   const [artifacts, setArtifacts] = useState<DealArtifacts | null>(null);
   const [rescoring, setRescoring] = useState(false);
   const [runningAgents, setRunningAgents] = useState(false);
+  const [runningPricing, setRunningPricing] = useState(false);
   const [approvals, setApprovals] = useState<DealApproval[]>([]);
   const [approvalsLoading, setApprovalsLoading] = useState(true);
   const [decidingApproval, setDecidingApproval] = useState<string | null>(null);
@@ -548,6 +550,26 @@ function DealModal({ deal, onClose, onTransition }: DealModalProps) {
                   >
                     {runningAgents ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
                     {runningAgents ? "Running..." : "Run All Agents"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={runningPricing}
+                    onClick={async () => {
+                      setRunningPricing(true);
+                      try {
+                        await runPricing(deal.id);
+                        const updated = await getDealArtifacts(deal.id);
+                        setArtifacts(updated);
+                      } catch {
+                        // ignore
+                      }
+                      setRunningPricing(false);
+                    }}
+                    className="text-xs h-7 px-2"
+                  >
+                    {runningPricing ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
+                    {runningPricing ? "Building..." : "Run Pricing"}
                   </Button>
                 </div>
               </div>

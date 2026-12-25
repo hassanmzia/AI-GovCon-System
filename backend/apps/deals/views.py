@@ -692,6 +692,30 @@ class DealViewSet(viewsets.ModelViewSet):
             status=status.HTTP_200_OK,
         )
 
+    @action(detail=True, methods=["post"], url_path="run-pricing")
+    def run_pricing(self, request, pk=None):
+        """Run the pricing pipeline for this deal on demand.
+
+        Builds LOE, CostModel, and all 7 PricingScenarios synchronously.
+        Returns the pricing summary so the UI can refresh immediately.
+        """
+        deal = self.get_object()
+        try:
+            result = _build_pricing_sync(deal)
+            return Response(
+                {
+                    "detail": "Pricing built successfully",
+                    **result,
+                },
+                status=status.HTTP_200_OK,
+            )
+        except Exception as exc:
+            logger.exception("run_pricing failed for deal %s", deal.id)
+            return Response(
+                {"detail": f"Pricing build failed: {str(exc)[:200]}"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
     @action(detail=True, methods=["post"], url_path="run-solution-architect")
     def run_solution_architect(self, request, pk=None):
         """Trigger the Solution Architect Agent for this deal.
