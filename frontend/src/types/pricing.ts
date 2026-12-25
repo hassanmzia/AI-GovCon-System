@@ -109,3 +109,38 @@ export interface PricingApproval {
   created_at: string;
   updated_at: string;
 }
+
+/* ── Pricing Volume ────────────────────────────────── */
+export interface PricingVolume {
+  id: string;
+  deal: string;
+  proposal: string;
+  selected_scenario: string | null;
+  scenario_detail?: PricingScenario | null;
+  status: "draft" | "approved" | "final";
+  status_display?: string;
+  total_price: string | number;
+  labor_cost: string | number;
+  odc_cost: string | number;
+  profit_margin: number;
+  price_defense_document: string;
+  approved_by: string | null;
+  approved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/* ── Pricing Intelligence ──────────────────────────── */
+export interface PricingIntelligence {
+  id: string;
+  source: string;
+  labor_category: string;
+  agency: string;
+  rate_low: string | number | null;
+  rate_median: string | number | null;
+  rate_high: string | number | null;
+  data_date: string | null;
+  raw_data: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
