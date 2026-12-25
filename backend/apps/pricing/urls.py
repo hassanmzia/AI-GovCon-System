@@ -9,6 +9,7 @@ from apps.pricing.views import (
     PricingScenarioViewSet,
     PricingVolumeViewSet,
     RateCardViewSet,
+    build_pricing_for_deal,
 )
 
 router = DefaultRouter()
@@ -21,5 +22,6 @@ router.register(r"approvals", PricingApprovalViewSet, basename="pricingapproval"
 router.register(r"volumes", PricingVolumeViewSet, basename="pricingvolume")
 
 urlpatterns = [
+    path("build-pricing/", build_pricing_for_deal, name="build-pricing"),
     path("", include(router.urls)),
 ]
