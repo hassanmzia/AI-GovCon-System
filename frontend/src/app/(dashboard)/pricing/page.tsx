@@ -899,21 +899,21 @@ export default function PricingPage() {
                         ? (toNum(cm.fringe_benefits) / total) * 100
                         : 0,
                       color: "bg-cyan-500",
-                      rate: cm.fringe_rate,
+                      rate: toNum(cm.fringe_rate),
                     },
                     {
                       label: "Overhead",
                       value: cm.overhead,
                       pct: total ? (toNum(cm.overhead) / total) * 100 : 0,
                       color: "bg-indigo-500",
-                      rate: cm.overhead_rate,
+                      rate: toNum(cm.overhead_rate),
                     },
                     {
                       label: "G&A Expense",
                       value: cm.ga_expense,
                       pct: total ? (toNum(cm.ga_expense) / total) * 100 : 0,
                       color: "bg-purple-500",
-                      rate: cm.ga_rate,
+                      rate: toNum(cm.ga_rate),
                     },
                     {
                       label: "ODCs",
@@ -1031,7 +1031,7 @@ export default function PricingPage() {
                                       </td>
                                       <td className="py-2.5 text-right text-muted-foreground">
                                         {"rate" in c && c.rate != null
-                                          ? `${(c.rate * 100).toFixed(0)}%`
+                                          ? `${(toNum(c.rate) * 100).toFixed(0)}%`
                                           : "--"}
                                       </td>
                                     </tr>
@@ -1062,7 +1062,7 @@ export default function PricingPage() {
                                   Fringe Benefits Rate
                                 </p>
                                 <p className="font-semibold">
-                                  {(cm.fringe_rate * 100).toFixed(0)}%
+                                  {(toNum(cm.fringe_rate) * 100).toFixed(0)}%
                                 </p>
                                 <p className="text-xs text-muted-foreground">
                                   Applied to direct labor. Covers FICA, health
@@ -1074,7 +1074,7 @@ export default function PricingPage() {
                                   Overhead Rate
                                 </p>
                                 <p className="font-semibold">
-                                  {(cm.overhead_rate * 100).toFixed(0)}%
+                                  {(toNum(cm.overhead_rate) * 100).toFixed(0)}%
                                 </p>
                                 <p className="text-xs text-muted-foreground">
                                   Applied to direct labor. Covers facilities,
@@ -1086,7 +1086,7 @@ export default function PricingPage() {
                                   G&A Rate
                                 </p>
                                 <p className="font-semibold">
-                                  {(cm.ga_rate * 100).toFixed(0)}%
+                                  {(toNum(cm.ga_rate) * 100).toFixed(0)}%
                                 </p>
                                 <p className="text-xs text-muted-foreground">
                                   Applied to total cost base. Covers executive
@@ -1131,10 +1131,10 @@ export default function PricingPage() {
                                 <tr key={i} className="border-b">
                                   <td className="py-2 pr-4">{ld.category}</td>
                                   <td className="py-2 pr-4 text-right font-mono">
-                                    {ld.hours?.toLocaleString()}
+                                    {toNum(ld.hours).toLocaleString()}
                                   </td>
                                   <td className="py-2 pr-4 text-right font-mono">
-                                    ${ld.rate?.toFixed(2)}
+                                    ${toNum(ld.rate).toFixed(2)}
                                   </td>
                                   <td className="py-2 text-right font-mono font-medium">
                                     {fmtExact(ld.total)}
