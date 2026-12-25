@@ -29,9 +29,9 @@ DEFAULT_MODELS: dict[str, str] = {
 }
 
 PROVIDER_MODELS: dict[str, list[str]] = {
-    "anthropic": ["claude-sonnet-4-6", "claude-haiku-4-5-20251001"],
-    "openai": ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo"],
-    "ollama": ["deepseek-r1:7b", "llama3", "mistral", "codellama", "phi3"],
+    "anthropic": ["claude-sonnet-4-6", "claude-haiku-4-5-20251001", "claude-opus-4-6"],
+    "openai": ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-4.1", "o3-mini"],
+    "ollama": ["qwen4:latest", "deepseek-r1:7b", "llama3", "mistral", "codellama", "phi3", "gemma2"],
 }
 
 

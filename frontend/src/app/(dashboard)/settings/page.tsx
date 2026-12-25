@@ -27,15 +27,15 @@ interface LLMSettings {
 const PROVIDER_LABELS: Record<string, { name: string; description: string }> = {
   anthropic: {
     name: "Anthropic Claude",
-    description: "Claude models (claude-sonnet-4-6, claude-haiku-4-5-20251001). Requires ANTHROPIC_API_KEY.",
+    description: "Claude models. Requires ANTHROPIC_API_KEY.",
   },
   openai: {
     name: "OpenAI ChatGPT",
-    description: "GPT models (gpt-4o, gpt-4o-mini). Requires OPENAI_API_KEY.",
+    description: "GPT models. Requires OPENAI_API_KEY.",
   },
   ollama: {
     name: "Ollama (Local)",
-    description: "Local models (deepseek-r1:7b, llama3, mistral). No API key needed.",
+    description: "Any local model served by Ollama. No API key needed.",
   },
 };
 
@@ -127,15 +127,17 @@ export default function SettingsPage() {
 
   const handleSelectProvider = (provider: string) => {
     setSelectedProvider(provider);
-    // Auto-select default model for this provider
-    const defaultModel =
-      llmSettings?.default_models?.[provider] ||
-      (provider === "anthropic"
-        ? "claude-sonnet-4-6"
-        : provider === "openai"
-        ? "gpt-4o"
-        : "deepseek-r1:7b");
-    setSelectedModel(defaultModel);
+    // Auto-fill default model only when switching to a new provider
+    if (provider !== selectedProvider) {
+      const defaultModel =
+        llmSettings?.default_models?.[provider] ||
+        (provider === "anthropic"
+          ? "claude-sonnet-4-6"
+          : provider === "openai"
+          ? "gpt-4o"
+          : "qwen4:latest");
+      setSelectedModel(defaultModel);
+    }
     setLlmSaveSuccess(false);
     setLlmSaveError("");
   };
@@ -149,7 +151,7 @@ export default function SettingsPage() {
         provider: selectedProvider,
         model: selectedModel,
       };
-      if (selectedProvider === "ollama" && ollamaUrl) {
+      if (ollamaUrl) {
         payload.ollama_base_url = ollamaUrl;
       }
       const { data } = await api.put("/settings/llm/", payload);
@@ -169,8 +171,7 @@ export default function SettingsPage() {
     llmSettings &&
     (selectedProvider !== llmSettings.provider ||
       selectedModel !== llmSettings.model ||
-      (selectedProvider === "ollama" &&
-        ollamaUrl !== (llmSettings.ollama_base_url || "http://localhost:12434")));
+      ollamaUrl !== (llmSettings.ollama_base_url || "http://localhost:12434"));
 
   if (loading) {
     return (
@@ -527,25 +528,30 @@ export default function SettingsPage() {
                             <div className="space-y-1">
                               <label className="text-xs font-medium text-muted-foreground">
                                 Model
+                                <span className="font-normal ml-1">(type any model name or pick a suggestion)</span>
                               </label>
-                              <select
-                                value={selectedModel}
-                                onChange={(e) => {
-                                  setSelectedModel(e.target.value);
-                                  setLlmSaveSuccess(false);
-                                  setLlmSaveError("");
-                                }}
-                                className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                              >
-                                {models.map((m) => (
-                                  <option key={m} value={m}>
-                                    {m}
-                                  </option>
-                                ))}
-                              </select>
+                              <div className="relative">
+                                <input
+                                  type="text"
+                                  value={selectedModel}
+                                  onChange={(e) => {
+                                    setSelectedModel(e.target.value);
+                                    setLlmSaveSuccess(false);
+                                    setLlmSaveError("");
+                                  }}
+                                  placeholder={`e.g. ${models[0] || "model-name"}`}
+                                  list={`models-${provider}`}
+                                  className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                />
+                                <datalist id={`models-${provider}`}>
+                                  {models.map((m) => (
+                                    <option key={m} value={m} />
+                                  ))}
+                                </datalist>
+                              </div>
                             </div>
 
-                            {/* Ollama URL field */}
+                            {/* Server URL field — always shown for Ollama, collapsed toggle for others */}
                             {provider === "ollama" && (
                               <div className="space-y-1">
                                 <label className="text-xs font-medium text-muted-foreground">
@@ -561,6 +567,9 @@ export default function SettingsPage() {
                                   placeholder="http://localhost:12434"
                                   className="text-sm"
                                 />
+                                <p className="text-xs text-muted-foreground">
+                                  Point to your Ollama instance. Type any model name above (e.g. qwen4:latest, llama3:70b).
+                                </p>
                               </div>
                             )}
 
