@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import ReactMarkdown from "react-markdown";
@@ -864,9 +865,12 @@ const TABS: { id: Tab; label: string; icon: React.ComponentType<{ className?: st
 // ── Main page ──────────────────────────────────────────────────────────────
 
 export default function SolutionsPage() {
+  const searchParams = useSearchParams();
+  const dealFromUrl = searchParams.get("deal") || "";
+
   const [deals, setDeals] = useState<Deal[]>([]);
   const [dealsLoading, setDealsLoading] = useState(true);
-  const [selectedDealId, setSelectedDealId] = useState<string>("");
+  const [selectedDealId, setSelectedDealId] = useState<string>(dealFromUrl);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<ArchitectureResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -882,12 +886,15 @@ export default function SolutionsPage() {
         (d: Deal) => !["closed_won", "closed_lost", "no_bid"].includes(d.stage)
       );
       setDeals(active);
+      if (dealFromUrl && !selectedDealId) {
+        setSelectedDealId(dealFromUrl);
+      }
     } catch {
       // Non-fatal – show empty list
     } finally {
       setDealsLoading(false);
     }
-  }, []);
+  }, [dealFromUrl, selectedDealId]);
 
   useEffect(() => {
     loadDeals();
