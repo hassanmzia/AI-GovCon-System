@@ -45,6 +45,193 @@ from apps.deals.workflow import WorkflowEngine
 logger = logging.getLogger(__name__)
 
 
+# ── Synchronous pricing builder ─────────────────────────────────────────────
+
+def _build_pricing_sync(deal):
+    """Build LOE, CostModel, and PricingScenarios synchronously for a deal.
+
+    This is the same logic as the Celery task ``auto_build_pricing`` but runs
+    in-process so it works without Redis/Celery workers. Used by the
+    ``run-agents`` endpoint to guarantee pricing is built immediately.
+    """
+    from decimal import Decimal
+    from apps.pricing.models import CostModel, LOEEstimate, PricingScenario, RateCard
+    from apps.pricing.services.scenario_engine import generate_scenarios, run_sensitivity_analysis
+
+    # Delete existing pricing so we always rebuild with fresh data
+    PricingScenario.objects.filter(deal=deal).delete()
+    CostModel.objects.filter(deal=deal).delete()
+    LOEEstimate.objects.filter(deal=deal).delete()
+
+    # Try to load the TechnicalSolution for this deal
+    solution = None
+    try:
+        from apps.proposals.models import TechnicalSolution
+        solution = TechnicalSolution.objects.filter(deal=deal).first()
+    except Exception:
+        pass
+
+    # Build WBS from solution components
+    wbs_elements = []
+    total_hours = 0
+
+    if solution and solution.core_components:
+        components = solution.core_components
+        if isinstance(components, list):
+            for i, comp in enumerate(components):
+                comp_name = comp if isinstance(comp, str) else comp.get("name", f"Component {i+1}")
+                # Vary hours based on component complexity hints
+                base_hours = 320
+                if isinstance(comp, dict):
+                    complexity = comp.get("complexity", "medium")
+                    if complexity == "high":
+                        base_hours = 480
+                    elif complexity == "low":
+                        base_hours = 200
+                wbs_elements.append({
+                    "wbs_id": f"1.{i+1}",
+                    "name": comp_name,
+                    "labor_category": "Software Engineer",
+                    "hours_optimistic": int(base_hours * 0.7),
+                    "hours_likely": base_hours,
+                    "hours_pessimistic": int(base_hours * 1.5),
+                    "hours_estimated": base_hours,
+                })
+                total_hours += base_hours
+
+    # Standard GovCon overhead tasks
+    standard_tasks = [
+        ("Project Management", "Program Manager", 240),
+        ("Quality Assurance", "QA Analyst", 160),
+        ("Security & Compliance", "Security Engineer", 120),
+        ("Documentation & Training", "Technical Writer", 80),
+    ]
+    for name, category, hours in standard_tasks:
+        wbs_elements.append({
+            "wbs_id": f"2.{len(wbs_elements)+1}",
+            "name": name,
+            "labor_category": category,
+            "hours_optimistic": int(hours * 0.7),
+            "hours_likely": hours,
+            "hours_pessimistic": int(hours * 1.5),
+            "hours_estimated": hours,
+        })
+        total_hours += hours
+
+    # Fallback if no solution components exist — use the deal's estimated
+    # value or opportunity data to size the effort differently per deal
+    if not solution or not solution.core_components:
+        est_value = float(deal.estimated_value or 0)
+        if est_value > 0:
+            # Scale hours by estimated deal value ($125/hr average rate)
+            impl_hours = max(400, min(8000, int(est_value / 125)))
+            mgmt_hours = max(120, int(impl_hours * 0.25))
+        else:
+            impl_hours = 1000
+            mgmt_hours = 240
+
+        wbs_elements = [
+            {"wbs_id": "1.1", "name": "Technical Implementation",
+             "labor_category": "Software Engineer", "hours_estimated": impl_hours},
+            {"wbs_id": "1.2", "name": "Project Management",
+             "labor_category": "Program Manager", "hours_estimated": mgmt_hours},
+        ]
+        total_hours = impl_hours + mgmt_hours
+
+    loe = LOEEstimate.objects.create(
+        deal=deal,
+        wbs_elements=wbs_elements,
+        total_hours=total_hours,
+        total_ftes=round(total_hours / 2080, 1),
+        duration_months=max(6, min(36, total_hours // 160)),
+        estimation_method="wbs_bottom_up" if (solution and solution.core_components) else "analogous",
+        confidence_level=0.7 if (solution and solution.core_components) else 0.5,
+    )
+
+    # Build cost model from LOE + rate cards
+    labor_detail = []
+    direct_labor = Decimal("0")
+
+    for elem in wbs_elements:
+        category = elem.get("labor_category", "Software Engineer")
+        hours = elem.get("hours_estimated", 0)
+        rate_card = RateCard.objects.filter(
+            labor_category__icontains=category, is_active=True
+        ).first()
+        rate = rate_card.internal_rate if rate_card else Decimal("125.00")
+        line_total = rate * hours
+        direct_labor += line_total
+        labor_detail.append({
+            "category": category,
+            "hours": hours,
+            "rate": str(rate),
+            "total": str(line_total),
+        })
+
+    fringe_rate, overhead_rate, ga_rate = 0.30, 0.40, 0.10
+    fringe = direct_labor * Decimal(str(fringe_rate))
+    overhead = (direct_labor + fringe) * Decimal(str(overhead_rate))
+    subtotal = direct_labor + fringe + overhead
+    ga = subtotal * Decimal(str(ga_rate))
+    total_cost = subtotal + ga
+
+    cost_model = CostModel.objects.create(
+        deal=deal,
+        loe=loe,
+        direct_labor=direct_labor,
+        fringe_benefits=fringe,
+        overhead=overhead,
+        ga_expense=ga,
+        total_cost=total_cost,
+        fringe_rate=fringe_rate,
+        overhead_rate=overhead_rate,
+        ga_rate=ga_rate,
+        labor_detail=labor_detail,
+    )
+
+    # Generate pricing scenarios (all 7 strategies)
+    scenarios = generate_scenarios(str(cost_model.id))
+
+    # Run sensitivity analysis on the recommended scenario
+    recommended = next((s for s in scenarios if s.is_recommended), None)
+    if recommended:
+        try:
+            run_sensitivity_analysis(str(recommended.id), iterations=500)
+        except Exception as exc:
+            logger.warning("Sensitivity analysis failed for deal %s: %s", deal.id, exc)
+
+    # Record activity
+    Activity.objects.create(
+        deal=deal,
+        actor=None,
+        action="pricing_auto_generated",
+        description=(
+            f"Pricing built: LOE {total_hours}h, "
+            f"cost ${total_cost:,.0f}, {len(scenarios)} scenarios"
+        ),
+        metadata={
+            "loe_id": str(loe.id),
+            "cost_model_id": str(cost_model.id),
+            "total_hours": total_hours,
+            "total_cost": str(total_cost),
+            "scenarios_count": len(scenarios),
+        },
+        is_ai_action=True,
+    )
+
+    logger.info(
+        "_build_pricing_sync: deal=%s hours=%d cost=$%s scenarios=%d",
+        deal.id, total_hours, total_cost, len(scenarios),
+    )
+
+    return {
+        "status": "created",
+        "total_hours": total_hours,
+        "total_cost": str(total_cost),
+        "scenarios_count": len(scenarios),
+    }
+
+
 # ── Deal ViewSet ─────────────────────────────────────────
 
 
@@ -370,55 +557,74 @@ class DealViewSet(viewsets.ModelViewSet):
     def run_agents(self, request, pk=None):
         """Re-trigger the full agent pipeline for this deal regardless of stage.
 
-        Useful when agents failed on initial transition or need to be re-run.
+        Builds pricing synchronously (LOE + CostModel + Scenarios) so it
+        works even without Celery/Redis, then queues remaining agents via
+        Celery as a best-effort.
         """
         deal = self.get_object()
         deal_id = str(deal.id)
+        completed = []
         queued = []
 
-        from apps.deals.tasks import (
-            auto_score_opportunity,
-            auto_run_solution_architect,
-            auto_run_rfp_analyst,
-            auto_run_management_approach,
-            auto_run_capture_agent,
-            auto_run_red_team,
-            auto_run_compliance,
-            auto_run_cui_handler,
-        )
+        # ── Synchronous: build pricing (LOE → CostModel → Scenarios) ──
+        try:
+            pricing_result = _build_pricing_sync(deal)
+            completed.append(f"pricing ({pricing_result.get('status', 'done')})")
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).warning(
+                "Sync pricing build failed for deal %s: %s", deal_id, exc
+            )
+            completed.append(f"pricing (error: {str(exc)[:100]})")
 
-        # Always re-score
-        auto_score_opportunity.delay(deal_id)
-        queued.append("scoring")
+        # ── Score opportunity (Celery or inline) ──
+        try:
+            from apps.deals.tasks import auto_score_opportunity
+            auto_score_opportunity.delay(deal_id)
+            queued.append("scoring")
+        except Exception:
+            pass
 
-        # Solution Architect → Pricing → Proposal chain
-        auto_run_solution_architect.delay(deal_id)
-        queued.append("solution_architect")
+        # ── Best-effort Celery tasks (require Redis + workers) ──
+        try:
+            from apps.deals.tasks import (
+                auto_run_solution_architect,
+                auto_run_rfp_analyst,
+                auto_run_management_approach,
+                auto_run_capture_agent,
+                auto_run_red_team,
+                auto_run_compliance,
+                auto_run_cui_handler,
+            )
 
-        # RFP Analyst
-        auto_run_rfp_analyst.delay(deal_id)
-        queued.append("rfp_analyst")
+            auto_run_solution_architect.delay(deal_id)
+            queued.append("solution_architect")
 
-        # Management Approach
-        auto_run_management_approach.delay(deal_id)
-        queued.append("management_approach")
+            auto_run_rfp_analyst.delay(deal_id)
+            queued.append("rfp_analyst")
 
-        # Capture Agent
-        auto_run_capture_agent.delay(deal_id)
-        queued.append("capture_agent")
+            auto_run_management_approach.delay(deal_id)
+            queued.append("management_approach")
 
-        # Red Team + Compliance
-        auto_run_red_team.delay(deal_id)
-        auto_run_compliance.delay(deal_id)
-        queued.extend(["red_team", "compliance"])
+            auto_run_capture_agent.delay(deal_id)
+            queued.append("capture_agent")
 
-        # CUI Handler
-        auto_run_cui_handler.delay(deal_id)
-        queued.append("cui_handler")
+            auto_run_red_team.delay(deal_id)
+            auto_run_compliance.delay(deal_id)
+            queued.extend(["red_team", "compliance"])
+
+            auto_run_cui_handler.delay(deal_id)
+            queued.append("cui_handler")
+        except Exception:
+            pass
 
         return Response(
-            {"detail": f"Queued {len(queued)} agents", "agents": queued},
-            status=status.HTTP_202_ACCEPTED,
+            {
+                "detail": f"Completed {len(completed)}, queued {len(queued)} agents",
+                "completed": completed,
+                "agents": queued,
+            },
+            status=status.HTTP_200_OK,
         )
 
     @action(detail=True, methods=["post"], url_path="run-solution-architect")
