@@ -119,6 +119,11 @@ export async function runAllAgents(dealId: string): Promise<{ agents: string[] }
   return response.data;
 }
 
+export async function runPricing(dealId: string): Promise<{ detail: string; total_hours?: number; total_cost?: string; scenarios_count?: number }> {
+  const response = await api.post(`/deals/deals/${dealId}/run-pricing/`);
+  return response.data;
+}
+
 // ── Deal Activities & Agent Runs ────────────────────────────────────────────
 
 export interface DealActivity {

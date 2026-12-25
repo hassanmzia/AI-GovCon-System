@@ -12,6 +12,8 @@ import {
   getPricingApprovals,
   getCostModels,
   createScenario,
+  submitForApproval,
+  decidePricingApproval,
 } from "@/services/pricing";
 import {
   RateCard,
@@ -353,6 +355,245 @@ function StatCard({
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+// ── Approvals Tab ─────────────────────────────────────────────────────────────
+
+function ApprovalsTab({
+  scenarios,
+  approvals,
+  dealFilter,
+  onRefresh,
+}: {
+  scenarios: PricingScenario[];
+  approvals: PricingApproval[];
+  dealFilter: string;
+  onRefresh: () => void;
+}) {
+  const [submitting, setSubmitting] = useState<string | null>(null);
+  const [deciding, setDeciding] = useState<string | null>(null);
+  const [rejectNotes, setRejectNotes] = useState("");
+  const [showRejectModal, setShowRejectModal] = useState<string | null>(null);
+
+  const approvedScenarioIds = new Set(approvals.map((a) => a.scenario));
+
+  const handleSubmit = async (scenarioId: string) => {
+    if (!dealFilter) return;
+    setSubmitting(scenarioId);
+    try {
+      await submitForApproval(scenarioId, dealFilter);
+      onRefresh();
+    } catch (err) {
+      console.error("Failed to submit for approval:", err);
+    }
+    setSubmitting(null);
+  };
+
+  const handleDecide = async (approvalId: string, decision: "approved" | "rejected", notes?: string) => {
+    setDeciding(approvalId);
+    try {
+      await decidePricingApproval(approvalId, decision, notes);
+      onRefresh();
+    } catch (err) {
+      console.error("Failed to decide approval:", err);
+    }
+    setDeciding(null);
+    setShowRejectModal(null);
+    setRejectNotes("");
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Submit Scenarios for Approval */}
+      {dealFilter && scenarios.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Submit Scenario for Approval</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {scenarios.map((s) => {
+                const alreadySubmitted = approvedScenarioIds.has(s.id);
+                return (
+                  <div
+                    key={s.id}
+                    className="flex items-center justify-between p-3 border rounded-lg"
+                  >
+                    <div>
+                      <span className="font-medium text-sm">{s.name}</span>
+                      <span className="text-muted-foreground text-xs ml-2">
+                        {fmt(s.total_price)} &middot; {fmtPct(toNum(s.margin_pct))} margin
+                        {s.is_recommended && (
+                          <span className="ml-1.5 text-green-600 font-medium">(Recommended)</span>
+                        )}
+                      </span>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant={alreadySubmitted ? "ghost" : "default"}
+                      disabled={alreadySubmitted || submitting === s.id}
+                      onClick={() => handleSubmit(s.id)}
+                      className="text-xs h-7"
+                    >
+                      {submitting === s.id
+                        ? "Submitting..."
+                        : alreadySubmitted
+                          ? "Already Submitted"
+                          : "Submit for Approval"}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Approval Records */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">
+            Pricing Approvals (HITL Gates)
+            <span className="ml-2 text-sm font-normal text-muted-foreground">
+              ({approvals.length} records)
+            </span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {approvals.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12">
+              <CheckCircle className="h-10 w-10 text-muted-foreground mb-3" />
+              <p className="text-muted-foreground">
+                No approval requests found. Submit a scenario above to start the
+                approval process.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {approvals.map((a) => {
+                const scenario = scenarios.find((s) => s.id === a.scenario);
+                return (
+                  <div
+                    key={a.id}
+                    className="border rounded-lg p-4"
+                  >
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <div className="font-medium text-sm">
+                          {scenario?.name || "Unknown Scenario"}
+                          {scenario && (
+                            <span className="ml-2 text-muted-foreground font-normal">
+                              {fmt(scenario.total_price)} &middot; {fmtPct(toNum(scenario.margin_pct))} margin
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-muted-foreground mt-1">
+                          Submitted {fmtDate(a.created_at)}
+                          {a.decided_at && <> &middot; Decided {fmtDate(a.decided_at)}</>}
+                        </div>
+                        {a.notes && (
+                          <div className="text-xs mt-2 p-2 bg-muted/50 rounded">
+                            {a.notes}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                            a.status === "approved"
+                              ? "bg-green-100 text-green-700"
+                              : a.status === "rejected"
+                                ? "bg-red-100 text-red-700"
+                                : "bg-yellow-100 text-yellow-700"
+                          }`}
+                        >
+                          {a.status.charAt(0).toUpperCase() + a.status.slice(1)}
+                        </span>
+                        {a.status === "pending" && (
+                          <div className="flex gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="default"
+                              className="text-xs h-7 bg-green-600 hover:bg-green-700"
+                              disabled={deciding === a.id}
+                              onClick={() => handleDecide(a.id, "approved")}
+                            >
+                              {deciding === a.id ? "..." : "Approve"}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              className="text-xs h-7"
+                              disabled={deciding === a.id}
+                              onClick={() => setShowRejectModal(a.id)}
+                            >
+                              Reject
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Reject modal inline */}
+                    {showRejectModal === a.id && (
+                      <div className="mt-3 p-3 border rounded bg-muted/30 space-y-2">
+                        <p className="text-sm font-medium">Rejection reason:</p>
+                        <Input
+                          value={rejectNotes}
+                          onChange={(e) => setRejectNotes(e.target.value)}
+                          placeholder="Enter reason for rejection..."
+                          className="text-sm"
+                        />
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            className="text-xs"
+                            onClick={() => handleDecide(a.id, "rejected", rejectNotes)}
+                          >
+                            Confirm Reject
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-xs"
+                            onClick={() => { setShowRejectModal(null); setRejectNotes(""); }}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="rounded-lg border p-4">
+        <h4 className="text-sm font-semibold mb-2 flex items-center gap-1.5">
+          <Info className="h-4 w-4" /> Approval Workflow
+        </h4>
+        <div className="text-sm text-muted-foreground space-y-1">
+          <p>
+            1. <strong>Submit</strong> &mdash; Select a pricing scenario above and
+            submit it for review.
+          </p>
+          <p>
+            2. <strong>Review</strong> &mdash; Pricing lead reviews cost build-up,
+            margins, and competitive positioning.
+          </p>
+          <p>
+            3. <strong>Approve / Reject</strong> &mdash; Click the action buttons
+            to approve or reject with notes. Approved scenarios can be used in
+            proposal pricing volumes.
+          </p>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -2048,114 +2289,12 @@ export default function PricingPage() {
                TAB 7: APPROVALS
              ════════════════════════════════════════════════════════════════ */}
           {activeTab === "approvals" && (
-            <div className="space-y-4">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">
-                    Pricing Approvals (HITL Gates)
-                    <span className="ml-2 text-sm font-normal text-muted-foreground">
-                      ({approvals.length} records)
-                    </span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {approvals.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-12">
-                      <CheckCircle className="h-10 w-10 text-muted-foreground mb-3" />
-                      <p className="text-muted-foreground">
-                        No approval requests found. Submit a scenario for
-                        approval from the scenario detail view.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead>
-                          <tr className="border-b text-left">
-                            <th className="pb-3 pr-4 font-medium text-muted-foreground">
-                              Scenario
-                            </th>
-                            <th className="pb-3 pr-4 font-medium text-muted-foreground">
-                              Status
-                            </th>
-                            <th className="pb-3 pr-4 font-medium text-muted-foreground">
-                              Requested
-                            </th>
-                            <th className="pb-3 pr-4 font-medium text-muted-foreground">
-                              Decided
-                            </th>
-                            <th className="pb-3 font-medium text-muted-foreground">
-                              Notes
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {approvals.map((a) => {
-                            const scenario = scenarios.find(
-                              (s) => s.id === a.scenario
-                            );
-                            return (
-                              <tr
-                                key={a.id}
-                                className="border-b hover:bg-muted/50"
-                              >
-                                <td className="py-3 pr-4 font-medium">
-                                  {scenario?.name || "Unknown Scenario"}
-                                </td>
-                                <td className="py-3 pr-4">
-                                  <span
-                                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                                      a.status === "approved"
-                                        ? "bg-green-100 text-green-700"
-                                        : a.status === "rejected"
-                                          ? "bg-red-100 text-red-700"
-                                          : "bg-yellow-100 text-yellow-700"
-                                    }`}
-                                  >
-                                    {a.status.charAt(0).toUpperCase() +
-                                      a.status.slice(1)}
-                                  </span>
-                                </td>
-                                <td className="py-3 pr-4 text-muted-foreground text-xs">
-                                  {fmtDate(a.created_at)}
-                                </td>
-                                <td className="py-3 pr-4 text-muted-foreground text-xs">
-                                  {fmtDate(a.decided_at)}
-                                </td>
-                                <td className="py-3 text-xs text-muted-foreground max-w-xs truncate">
-                                  {a.notes || "--"}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              <div className="rounded-lg border p-4">
-                <h4 className="text-sm font-semibold mb-2 flex items-center gap-1.5">
-                  <Info className="h-4 w-4" /> Approval Workflow
-                </h4>
-                <div className="text-sm text-muted-foreground space-y-1">
-                  <p>
-                    1. <strong>Pending</strong> &mdash; Pricing scenario
-                    submitted for review by the BD/capture manager.
-                  </p>
-                  <p>
-                    2. <strong>Under Review</strong> &mdash; Pricing lead
-                    reviews cost build-up, margins, competitive positioning.
-                  </p>
-                  <p>
-                    3. <strong>Approved</strong> / <strong>Rejected</strong>{" "}
-                    &mdash; Final decision with notes. Approved scenarios can be
-                    used in proposal pricing volumes.
-                  </p>
-                </div>
-              </div>
-            </div>
+            <ApprovalsTab
+              scenarios={scenarios}
+              approvals={approvals}
+              dealFilter={dealFilter}
+              onRefresh={fetchData}
+            />
           )}
         </>
       )}

@@ -74,3 +74,27 @@ export async function getPricingIntelligence(
   const response = await api.get("/pricing/intelligence/", { params });
   return response.data;
 }
+
+export async function submitForApproval(
+  scenarioId: string,
+  dealId: string
+): Promise<PricingApproval> {
+  const response = await api.post("/pricing/approvals/", {
+    scenario: scenarioId,
+    deal: dealId,
+    status: "pending",
+  });
+  return response.data;
+}
+
+export async function decidePricingApproval(
+  approvalId: string,
+  decision: "approved" | "rejected",
+  notes?: string
+): Promise<PricingApproval> {
+  const response = await api.patch(`/pricing/approvals/${approvalId}/`, {
+    status: decision,
+    notes: notes || "",
+  });
+  return response.data;
+}
